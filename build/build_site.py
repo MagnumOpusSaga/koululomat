@@ -16,6 +16,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import consolidate  # noqa: E402
 import articles
 import gate as G
 import sv_pages  # noqa: E402
@@ -539,7 +540,73 @@ def region_stats(data, year):
                 key = hol_key(k, v)
                 if key:
                     st[r["region"]][k][r["id"]] = key
+            st[r["region"]]["sig"][r["id"]] = hol_sig(v)
     return st
+
+
+def hol_sig(v):
+    """Täsmällinen vertailu 'samat lomapäivät' -lauseeseen: syys-, joulu- ja talviloman alku ja loppu + luettu viimeinen koulupäivä."""
+    f = v["fields"]
+    return tuple((f[k]["start"], f[k]["end"]) if k in f else None for k in ("syys", "joulu", "talvi")) + (hol_key("kesa", v),)
+
+
+_NB_FILE = Path(__file__).resolve().parent.parent / "data" / "naapurit.json"
+NEIGHBOURS = json.loads(_NB_FILE.read_text())["neighbours"] if _NB_FILE.exists() else {}  # rajanaapurit (scripts/naapurit.py)
+SIGS = {"fi": {}, "sv": {}}  # kunta -> hol_sig kuluvalle lukuvuodelle (vain kunnan oma data), sivun kielen kouluista
+
+
+class Markup(str):
+    """Valmiiksi escapoitu HTML (linkit 'Lyhyesti'-listassa)."""
+
+
+def neighbours_li(rec, v, lang, names, sigs, link, and_list):
+    """N52: vertailu rajanaapureihin (myös maakunnan rajan yli). Vain naapurit, joilla on kunnan oma data. Lauseet syntyvät datasta."""
+    sv = lang == "sv"
+    mine = hol_sig(v)
+    nbs = sorted((i for i in NEIGHBOURS.get(rec["id"], []) if i in sigs), key=lambda i: -names[i][3])
+    if not nbs:
+        return []
+    wd = T[lang]["wd"]
+    same = [i for i in nbs if sigs[i] == mine]
+    diffs = []
+    for i in nbs:
+        o = sigs[i]
+        if o == mine:
+            continue
+        parts = []
+        for j, k in enumerate(("syys", "joulu", "talvi")):
+            a, b = mine[j], o[j]
+            if not a or not b or a == b:
+                continue
+            if k in ("syys", "talvi"):
+                wa, wb = week(a[0]), week(b[0])
+                if wa != wb:
+                    lbl = ("höstlov" if k == "syys" else "sportlov") if sv else ("syysloma" if k == "syys" else "hiihtoloma")
+                    parts.append(f"{lbl} {'v.' if sv else 'vk'} {wb}")
+                elif a != b:
+                    lbl = ("höstlov" if k == "syys" else "sportlov") if sv else ("syysloma" if k == "syys" else "hiihtoloma")
+                    parts.append(f"{lbl} {fmt(b[0], b[1], year=False)}")
+            else:
+                if a[0] != b[0]:
+                    x = d(b[0])
+                    parts.append((f"jullovet börjar {wd[x.weekday()]} {x.day}.{x.month}." if sv else f"joululoma alkaa {wd[x.weekday()]} {x.day}.{x.month}."))
+                elif a[1] != b[1]:
+                    x = d(b[1]) + timedelta(1)
+                    while x.weekday() >= 5:
+                        x += timedelta(1)
+                    parts.append((f"skolan fortsätter {wd[x.weekday()]} {x.day}.{x.month}." if sv else f"koulu jatkuu {wd[x.weekday()]} {x.day}.{x.month}."))
+        if mine[3] and o[3] and mine[3] != o[3]:
+            x = d(o[3])
+            parts.append((f"skolan slutar {wd[x.weekday()]} {x.day}.{x.month}." if sv else f"koulu loppuu {wd[x.weekday()]} {x.day}.{x.month}."))
+        if parts:
+            diffs.append(f"{link(i)} ({html.escape(', '.join(parts))})")
+    out = []
+    if same:
+        out.append(("Samma lovdagar som grannkommunerna " if sv else "Samat lomapäivät kuin naapurikunnissa ") + and_list([link(i) for i in same]) + "."
+                   if len(same) > 1 else ("Samma lovdagar som grannkommunen " if sv else "Samat lomapäivät kuin naapurikunnassa ") + link(same[0]) + ".")
+    if diffs:
+        out.append(("Grannkommuner med andra lovdagar: " if sv else "Naapurikunnissa eri aikaan: ") + "; ".join(diffs[:6]) + ".")
+    return out
 
 
 def facts(rec, lang, stats, names, year="2026-2027", today=None):
@@ -553,11 +620,43 @@ def facts(rec, lang, stats, names, year="2026-2027", today=None):
     regn = REG_SV.get(reg, reg) if sv else REG_GEN.get(reg, reg)
     out = []
 
+    # N52: maakunnan kunnat, joilla on täsmälleen samat lomat (syys- ja hiihtolomaviikko, joululoman alku, luettu kevään loppu).
+    # Nimet ja määrä tulevat datasta. Loma, joka on sama kaikilla maakunnan kunnilla, kerrotaan yhdellä lauseella (ei toistoa).
+    me = rec["id"]
+    mine = hol_sig(v)  # tämän sivun kieliversion päivät
+    sigs = SIGS[lang] or {i: x for r_ in stats.values() for i, x in r_["sig"].items()}
+    peers = [i for i in stats[reg]["sig"] if i != me]
+    same_all = sorted((i for i in peers if sigs.get(i, stats[reg]["sig"][i]) == mine), key=lambda i: -names[i][3])
+    uniform = []  # lomat, jotka ovat samat kaikilla maakunnan muilla kunnilla -> yksi yhteinen lause
+
+    def link(i):
+        n = names[i][1 if sv else 0]
+        href = (f"/sv/{names[i][4]}/" if sv and names[i][4] else f"/fi/{names[i][2]}/")
+        return f'<a href="{href}">{html.escape(n)}</a>'
+
+    def and_list(xs):
+        w = " och " if sv else " ja "
+        return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + w + xs[-1]
+
+    same_li = ""
+    if peers:
+        if not same_all:
+            same_li = html.escape(f"Ingen annan kommun i {regn} har exakt samma lovdagar." if sv else f"Millään muulla {regn} kunnalla ei ole täsmälleen samoja lomapäiviä.")
+        else:
+            shown = [link(i) for i in same_all[:8]]
+            rest = len(same_all) - len(shown)
+            if rest:
+                shown.append(html.escape(f"{rest} andra kommuner i {regn}" if sv else f"{rest} muuta {regn} kuntaa"))
+            same_li = ("Exakt samma lovdagar som " if sv else "Täsmälleen samat lomapäivät kuin ") + and_list(shown) + "."
+
     def cmp(k, key, label):
         others = {i: x for i, x in stats[reg][k].items() if i != rec["id"]}
         if not others:
             return ""
         same = sum(1 for x in others.values() if x == key)
+        if same == len(others):
+            uniform.append((k, len(others)))
+            return ""
         diff = sorted(((names[i][1 if sv else 0], x) for i, x in others.items() if x != key), key=lambda t: str(t[1]))
         fmtk = (lambda x: f"{'v.' if sv else 'vk'} {x}") if k in ("syys", "talvi") else (lambda x: f"{d(x).day}.{d(x).month}.")
         if sv:
@@ -597,6 +696,19 @@ def facts(rec, lang, stats, names, year="2026-2027", today=None):
         derived = str(e.get("quote", "")).startswith("laki")
         out.append((f"Skolan slutar {wd[ea.weekday()]} {ea.day}.{ea.month}.{ea.year}" if sv else f"Koulu loppuu {WD_LONG[ea.weekday()]} {ea.day}.{ea.month}.{ea.year}")
                    + ((" (enligt lagen, vecka 22)." if sv else " (lain mukaan viikon 22 lauantaina).") if derived else "."))
+    if uniform:
+        n_u = max(n for _, n in uniform)
+        lbl = {"syys": ("höstlovets vecka", "syysloman viikko"), "talvi": ("sportlovets vecka", "hiihtoloman viikko"),
+               "joulu": ("jullovets första dag", "joululoman alkupäivä")}
+        xs = [lbl[k][0 if sv else 1] for k, _ in uniform]
+        t = and_list(xs)
+        out.append((f"{t[0].upper() + t[1:]} är {'densamma' if len(xs) == 1 else 'desamma'} i alla {n_u} andra kommuner i {regn}." if sv else
+                    f"{t[0].upper() + t[1:]} {'on sama' if len(xs) == 1 else 'ovat samat'} kaikilla {n_u} muulla {regn} kunnalla."))
+    nb_li = neighbours_li(rec, v, lang, names, sigs, link, and_list)
+    if nb_li:
+        out.extend(Markup(x) for x in nb_li)
+    elif same_li:
+        out.append(Markup(same_li))
     ex = v.get("extra") or {}
     if ex.get("saturdays"):
         out.append(("Lördagsskoldagar: " if sv else "Lauantaikoulupäivät: ") + ", ".join(f"{d(x).day}.{d(x).month}." for x in ex["saturdays"]))
@@ -616,7 +728,7 @@ def facts(rec, lang, stats, names, year="2026-2027", today=None):
         out.append((f"Läsåret 2027–2028 är redan beslutat: sportlov vecka {week(t2['start'])}." if sv else
                     f"Lukuvuosi 2027–2028 on jo päätetty: hiihtoloma viikolla {week(t2['start'])}."))
     head = "Kort om " + nm if sv else nm + " lyhyesti"
-    return f'<section class="box facts"><h2>{html.escape(head)}</h2><ul>' + "".join(f"<li>{html.escape(x)}</li>" for x in out) + "</ul></section>"
+    return f'<section class="box facts"><h2>{html.escape(head)}</h2><ul>' + "".join(f"<li>{x if isinstance(x, Markup) else html.escape(x)}</li>" for x in out) + "</ul></section>"
 
 
 def topline(rec, today, lang="fi"):
@@ -791,6 +903,12 @@ var x=Math.round((t-n)/864e5),sv=document.documentElement.lang=='sv';if(x>=0){e.
 
 def build(data_path, out_dir):
     raw = json.loads(Path(data_path).read_text())
+    # sama tarkistus kuin consolidate.py:ssä, jotta jo julkaistu data korjautuu heti (deploy käyttää valmista fi.json:ia)
+    gone = consolidate.drop_foreign(raw)
+    if gone:
+        consolidate.fill_estimates(raw, date.today().isoformat())
+        for name, y, src in gone:
+            print(f"Hylätty lähde (toisen kunnan sivu): {name} {y} {src}")
     data, fi_note = [], {}
     for r in raw:
         v, note = view(r, "fi")
@@ -800,7 +918,6 @@ def build(data_path, out_dir):
     global GATE
     GATE = G.Gate()
     stats = region_stats(data, "2026-2027")
-    names = {r["id"]: (r["name"].split(" - ")[0], r.get("name_sv") or r["name"]) for r in raw}
     GATE.sig = {}
     out = Path(out_dir)
     if out.exists():
@@ -822,6 +939,16 @@ def build(data_path, out_dir):
     sv_recs = [r for r in data if r["name"] in SV_MUNS or r["region"] == "Ahvenanmaa" or r["name"].startswith("Maarianhamina")]
     sv_slug = {r["id"]: slug(r.get("name_sv") or r["name"]) for r in sv_recs}
     assert len(set(sv_slug.values())) == len(sv_slug)
+    SIGS["fi"] = {r["id"]: hol_sig(r["years"][y1]) for r in data if G.own(r["years"].get(y1))}
+    SIGS["sv"] = dict(SIGS["fi"])  # kunnat ilman ruotsinkielisiä kouluja: kunnan omat (suomenkielisten koulujen) päivät
+    for r0 in sv_recs:
+        rv = view(raw_by_id[r0["id"]], "sv")[0]
+        if G.own(rv["years"].get(y1)):
+            SIGS["sv"][r0["id"]] = hol_sig(rv["years"][y1])
+        else:
+            SIGS["sv"].pop(r0["id"], None)
+    # (fi-nimi, sv-nimi, fi-osoite, väkiluku, sv-osoite) – 'Lyhyesti'-vertailun nimet ja linkit
+    names = {r["id"]: (r["name"].split(" - ")[0], r.get("name_sv") or r["name"], slug(r["name"]), r.get("pop") or 0, sv_slug.get(r["id"])) for r in raw}
     for rec in data:
         s = slug(rec["name"])
         alt = {"fi": f"/fi/{s}/", "sv": f"/sv/{sv_slug[rec['id']]}/"} if rec["id"] in sv_slug else None
@@ -1069,7 +1196,9 @@ lautakunnan päätöksestä, kunnan verkkosivulta tai sen liitteestä. Muiden ko
 <h2>Miten tiedot tarkistetaan</h2><ul><li>Koulupäivät lasketaan luetuista päivistä ja verrataan lakiin (190 päivää, joista vähennetään arkipäiville osuvat itsenäisyyspäivä, loppiainen ja vappu).</li>
 <li>Järkevyyssäännöt: esim. syysloma viikoilla 41–44 ja talviloma viikoilla 7–11. Poikkeamat tarkistetaan käsin.</li>
 <li>Tilat: {badge("varmistettu")} {badge("yksi_lähde")} {badge("ehdotus")} {badge("arvio")}. Arviota ei koskaan esitetä varmana.</li>
-<li>Lähteet haetaan uudelleen säännöllisesti, ja muuttunut sisältö luetaan uudelleen.</li></ul>
+<li>Lähteet haetaan uudelleen säännöllisesti, ja muuttunut sisältö luetaan uudelleen.</li>
+<li>Toisen kunnan sivulta löytynyttä aikataulua ei käytetä kunnan lähteenä.</li>
+<li>Kuntasivun vertailu naapurikuntiin käyttää kuntien rajanaapuruutta (Wikidata, CC0) ja vain kuntia, joilla on oma lähde.</li></ul>
 <h2>Oikeudet</h2><p>Viranomaisen päätöksiin ei ole tekijänoikeutta (tekijänoikeuslaki 9 §). Päivämäärät ovat faktoja.</p>
 <h2>Ylläpitäjä</h2><p>{OWNER}</p></section>""", "/tietoa/", g=("menetelma", True, "menetelmä ja lähteet")))
     write("/tietosuoja/", page("Tietosuoja | Koululomat", "Koululomat ei käytä evästeitä eikä seurantaa. Nimetön laskuri ilman tunnisteita.",

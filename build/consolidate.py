@@ -63,6 +63,71 @@ def _accept(v, m, y, review, now, strict=False):
             "extra": _extra(f)}
 
 
+def _host(u):
+    m = re.match(r"^https?://(?:www\.)?([^/:?#]+)", u or "")
+    return m.group(1).lower() if m else ""
+
+
+def home_hosts():
+    """Kuntien viralliset verkkotunnukset (Wikidata + kuntalista): verkkotunnus -> kuntanumerot."""
+    hosts = {}
+    wd = json.loads((ROOT / "wd_sites_map.json").read_text())
+    for m in json.loads((ROOT / "fi_municipalities.json").read_text()):
+        for u in (wd.get(m["id"]) or []) + [m.get("website") or ""]:
+            if _host(u):
+                hosts.setdefault(_host(u), set()).add(m["id"])
+    return hosts
+
+
+def foreign(src, mid, hosts):
+    """Lähde on toisen kunnan virallisella verkkotunnuksella eikä tämän kunnan omalla (Brändö -> hel.fi:n Brändö gymnasium)."""
+    h = _host(src)
+    if not h:
+        return False
+    ids = set().union(*(v for dom, v in hosts.items() if h == dom or h.endswith("." + dom)))
+    return bool(ids) and mid not in ids
+
+
+def drop_foreign(recs, hosts=None):
+    """Poistaa lukuvuodet ja kieliversiot, joiden lähde on toisen kunnan sivulla (data aina kunnan omasta lähteestä). -> [(kunta, vuosi)]"""
+    hosts = hosts or home_hosts()
+    gone = []
+    for rec in recs:
+        for y in list(rec["years"]):
+            if rec["years"][y].get("confidence") != "arvio" and foreign(rec["years"][y].get("source"), rec["id"], hosts):
+                gone.append((rec["name"], y, rec["years"].pop(y)["source"]))
+        for lg, ys in list((rec.get("alt") or {}).items()):
+            for y in list(ys):
+                if foreign(ys[y].get("source"), rec["id"], hosts):
+                    gone.append((rec["name"], f"{y} {lg}", ys.pop(y)["source"]))
+            if not ys:
+                rec["alt"].pop(lg)
+    return gone
+
+
+def fill_estimates(out, now):
+    """Arviot: maakunnan yleisin arvo varmistetuista ja yhden lähteen kunnista."""
+    for y in YEARS:
+        by_region = {}
+        for rec in out:
+            v = rec["years"].get(y)
+            if v and v["confidence"] in ("varmistettu", "yksi_lähde"):
+                for k, x in v["fields"].items():
+                    by_region.setdefault((rec["region"], k), Counter())[(x["start"], x["end"])] += 1
+        for rec in out:
+            if y in rec["years"]:
+                continue
+            est = {}
+            for k in FIELDS:
+                c = by_region.get((rec["region"], k))
+                if c:
+                    (a, b), n = c.most_common(1)[0]
+                    est[k] = {"start": a, "end": b, "quote": "", "sources": [], "basis": f"{n} kuntaa maakunnassa"}
+            if est:
+                rec["years"][y] = {"status": "arvio", "confidence": "arvio", "source": None,
+                                   "updated": now, "fields": est}
+
+
 def main(dirs):
     muns = json.loads((ROOT / "fi_municipalities.json").read_text())
     res = {}
@@ -93,26 +158,11 @@ def main(dirs):
                                     for k, x in fy.items()} for y, fy in ys.items() if y in YEARS}
                             for F, ys in forms.items()}
         out.append(rec)
+    # toisen kunnan sivulta luettu lähde ei ole kunnan oma lähde -> pois (ja arvioksi alla)
+    for name, y, src in drop_foreign(out):
+        print(f"Hylätty lähde (toisen kunnan sivu): {name} {y} {src}", file=sys.stderr)
     # arviot: maakunnan yleisin arvo varmistetuista
-    for y in YEARS:
-        by_region = {}
-        for rec in out:
-            v = rec["years"].get(y)
-            if v and v["confidence"] in ("varmistettu", "yksi_lähde"):
-                for k, x in v["fields"].items():
-                    by_region.setdefault((rec["region"], k), Counter())[(x["start"], x["end"])] += 1
-        for rec in out:
-            if y in rec["years"]:
-                continue
-            est = {}
-            for k in FIELDS:
-                c = by_region.get((rec["region"], k))
-                if c:
-                    (a, b), n = c.most_common(1)[0]
-                    est[k] = {"start": a, "end": b, "quote": "", "sources": [], "basis": f"{n} kuntaa maakunnassa"}
-            if est:
-                rec["years"][y] = {"status": "arvio", "confidence": "arvio", "source": None,
-                                   "updated": now, "fields": est}
+    fill_estimates(out, now)
     (ROOT / "data").mkdir(exist_ok=True)
     (ROOT / "data" / "review_queue.json").write_text(json.dumps(review, ensure_ascii=False, indent=1))
     json.dump(out, sys.stdout, ensure_ascii=False, indent=0)

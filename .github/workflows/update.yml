@@ -35,6 +35,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler@3 d1 execute koululomat --remote --file schema.sql --yes
+      - name: IndexNow – verkon sivukartta ennen julkaisua
+        run: python3 build/indexnow.py snapshot old_sitemap.xml
       - name: Deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -42,6 +44,9 @@ jobs:
         run: |
           npx wrangler@3 pages project create koululomat --production-branch main || true
           npx wrangler@3 pages deploy site --project-name koululomat --branch main
+      - name: IndexNow – ilmoita muuttuneet sivut (Bing ym.)
+        continue-on-error: true
+        run: sleep 20 && python3 build/indexnow.py ping site/sitemap.xml old_sitemap.xml
       - uses: actions/upload-artifact@v4
         with:
           name: data

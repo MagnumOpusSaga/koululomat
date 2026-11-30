@@ -1209,7 +1209,7 @@ lautakunnan päätöksestä, kunnan verkkosivulta tai sen liitteestä. Muiden ko
 <p><b>Kalenteritilaus (.ics)</b> on tavallinen tiedosto, joka ei sisällä seurantaa.</p><p>Palvelua ylläpitää {OWNER}. Sivusto toimii Cloudflaren palvelimilla.</p></section>""", "/tietosuoja/", g=("navi", False, "juridinen sivu")))
 
     for f in STATIC.iterdir():
-        if f.suffix in (".svg", ".png", ".ico", ".js"):
+        if f.suffix in (".svg", ".png", ".ico", ".js", ".txt", ".xml"):  # .txt = IndexNow-avain, .xml = BingSiteAuth
             shutil.copy(f, out / f.name)
     shutil.copytree(STATIC / "fonts", out / "fonts")
     (out / "site.webmanifest").write_text(json.dumps({"name": "Koululomat", "short_name": "Koululomat", "lang": "fi",

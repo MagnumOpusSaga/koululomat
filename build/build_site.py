@@ -112,10 +112,15 @@ def lastmods(gate, today):
     Sama sormenjälki -> sama päivä; muuttunut -> tänään. Ensimmäisellä kerralla lastmod jätetään pois (ei tiedetä)."""
     import hashlib
     import urllib.request
+    # Oma User-Agent: Cloudflare estää Pythonin oletustunnisteen (virhe 1010), jolloin edellinen tila
+    # jäi aina saamatta eikä lastmodia koskaan asetettu (N60-tarkistus 1.12.2026).
+    req = urllib.request.Request(BASE + "/lastmod.json", headers={"User-Agent": "koululomat-build"})
     try:
-        with urllib.request.urlopen(BASE + "/lastmod.json", timeout=15) as r:
+        with urllib.request.urlopen(req, timeout=15) as r:
             prev = json.loads(r.read().decode())
-    except Exception:  # noqa: BLE001 – ensimmäinen kerta tai verkkovirhe
+        print(f"lastmod: edellinen tila {len(prev)} sivua")
+    except Exception as e:  # noqa: BLE001 – ensimmäinen kerta tai verkkovirhe
+        print(f"VAROITUS lastmod: edellistä tilaa ei saatu ({e}) – lastmod jätetään pois")
         prev = {}
     out = {}
     for p in gate.pages:

@@ -5,7 +5,8 @@ Ajetaan GitHub Actionsissa jokaisen julkaisun jälkeen (.github/workflows/smoke.
 
 Tarkistaa: kaikki sivukartan sivut ja sisäiset linkit, otsikot, canonical ja hreflang, vaakavieritys 360 px leveydellä,
 JavaScript-virheet, käyttäjäpolut (haku ja kirjoitusvirheet, välilehdet, vertailu, ruotsi, ilmoituslomake siepattuna),
-laskuri tulevina päivinä (aikahyppy), saavutettavuus (axe) ja lomadatan järkevyys. Virhe -> exit 1.
+laskuri tulevina päivinä (aikahyppy), saavutettavuus (axe), lomadatan järkevyys ja nofollow linkeissä
+Branun muihin sivustoihin (N61). Virhe -> exit 1.
 Ei lähetä mitään palvelimelle (ilmoituslomake siepataan selaimessa).
 """
 import asyncio
@@ -26,6 +27,10 @@ AXE = sys.argv[sys.argv.index("--axe") + 1] if "--axe" in sys.argv else None
 QUICK = "--quick" in sys.argv  # vain otos sivuista (paikallinen kokeilu)
 FAIL, WARN, OK = [], [], []
 sm_text = ""
+# Branun muut sivustot (seuranta.md): linkit niihin aina rel="nofollow" (N61, spämmisuoja)
+OWN_DOMAINS = {"paivanlounas.fi", "latutilanne.com", "parkpenny.com", "evbatteryage.com", "wheretoswimtoday.com",
+               "tespalkka.fi", "pisterajat.fi", "kaupatauki.fi", "rarecar.eu", "lahtevat.fi", "saapuvat.fi",
+               "asumisenhinta.fi", "halytyskartta.fi", "pitopilates.com", "pitopilates.fi"}
 
 
 BEACON_RX = re.compile(r"^https?://([^/]+\.)?cloudflareinsights\.com/|/cdn-cgi/rum|/api/e$")  # myös oma laskuri (K4-D)
@@ -112,6 +117,11 @@ def check_pages(urls, pages, links, extra):
         lang = (re.search(r'<html lang="(\w+)"', t) or [None, ""])[1]
         if u.startswith("/sv/") != (lang == "sv"):
             issues["väärä lang-attribuutti"].append(u)
+        # spämmisuoja (N61): linkit Branun muihin sivustoihin aina rel="nofollow"
+        for tag in re.findall(r"<a\b[^>]*>", t):
+            h = re.search(r'href="https?://(?:www\.)?([^/"]+)', tag)
+            if h and h.group(1).lower() in OWN_DOMAINS and "nofollow" not in (re.search(r'rel="([^"]*)"', tag) or [None, ""])[1]:
+                issues["linkki Branun muuhun sivuun ilman nofollowia (N61)"].append(f"{u}→{h.group(1)}")
         al = dict(re.findall(r'hreflang="([a-z]+)" href="https://koululomat\.fi([^"]+)"', t))
         if al:
             alts[u] = al

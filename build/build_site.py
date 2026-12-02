@@ -1,6 +1,7 @@
 """Staattinen sivusto (design C "Leikki", valittu 24.11.2026): data/fi.json -> site/ (Cloudflare Pages).
 
-Ei seurantaa, ei evästeitä, ei ulkoisia skriptejä eikä fontteja (Nunito omalta palvelimelta).
+Ei seurantaa eikä kohdennettua mainontaa; ulkoinen skripti vain AdSense (/ads.js, ei-personoidut mainokset, Branu 2.12.2026).
+Nunito omalta palvelimelta.
 PREVIEW=1 (oletus) -> noindex + robots Disallow + keltainen palkki.
 Käyttö: PREVIEW=1 python3 build/build_site.py data/fi.json site
 """
@@ -24,6 +25,11 @@ import sv_pages  # noqa: E402
 PREVIEW = os.environ.get("PREVIEW", "1") == "1"
 BASE = os.environ.get("SITE_URL", "https://koululomat.fi")
 OWNER = "BR Entertainment (Y-tunnus 3183394-5)"
+# AdSense (Branun päätös 2.12.2026, N53; claude/adsense-kaikille.md): vahvistusmeta kaikille sivuille, mainoskoodi (/ads.js)
+# vain indeksoitaville kunta- ja lomasivuille, mainospaikka vasta sisällön JÄLKEEN. Vain ei-personoidut mainokset.
+ADS_CLIENT = "ca-pub-1421922359984193"
+ADS_SLOT = os.environ.get("ADSENSE_SLOT", "").strip()  # mainosyksikön tunnus AdSensesta; tyhjä = ei mainospaikkaa
+ADS_TYPES = {"kunta", "kunta_sv", "loma", "loma_sv"}
 WD = ["ma", "ti", "ke", "to", "pe", "la", "su"]
 STATIC = Path(__file__).resolve().parent / "static"
 
@@ -80,7 +86,8 @@ T = {"fi": {"wd": WD, "hol": {k: v["name"] for k, v in HOL.items()}, "week": "vi
                                          if F == "esi" else "Lukion lomat ovat usein samat kuin peruskoulussa, mutta lukukauden alku ja loppu voivat poiketa. Tarkista lukiolta.")),
             "fsrc": "Vain perusopetuksesta poikkeavat päivät.",
             "pv": "Esikatselu – tietoja tarkistetaan vielä. Sivu ei näy hakukoneissa.",
-            "foot": 'Tiedot kunnan omasta lähteestä · Ei evästeitä, ei seurantaa · <a href="/tietoa/">Tietoa</a> · <a href="/tietosuoja/">Tietosuoja</a>',
+            "ad": "Mainos",
+            "foot": 'Tiedot kunnan omasta lähteestä · Ei kohdennettua mainontaa · <a href="/tietoa/">Tietoa</a> · <a href="/tietosuoja/">Tietosuoja</a>',
             "home": "/"},
      "sv": {"wd": ["må", "ti", "on", "to", "fr", "lö", "sö"], "hol": {"syys": "Höstlov", "joulu": "Jullov", "talvi": "Sportlov", "kesa": "Sommarlov"},
             "week": "vecka", "wk": "v.", "night": lambda n: "natt" if n == 1 else "nätter",
@@ -103,7 +110,8 @@ T = {"fi": {"wd": WD, "hol": {k: v["name"] for k, v in HOL.items()}, "week": "vi
                                       if F == "esi" else "gymnasiet. Gymnasiets lov är ofta desamma som grundskolans, men terminens start och slut kan avvika. Kontrollera med gymnasiet.")),
             "fsrc": "Endast datum som avviker från grundskolan.",
             "pv": "Förhandsvisning – uppgifterna kontrolleras ännu.",
-            "foot": 'Uppgifter från kommunens egen källa · Inga kakor, ingen spårning · <a href="/tietoa/">Om tjänsten (på finska)</a> · <a href="/tietosuoja/">Dataskydd (på finska)</a>',
+            "ad": "Annons",
+            "foot": 'Uppgifter från kommunens egen källa · Ingen riktad reklam · <a href="/tietoa/">Om tjänsten (på finska)</a> · <a href="/tietosuoja/">Dataskydd (på finska)</a>',
             "home": "/sv/"}}
 
 
@@ -256,7 +264,7 @@ a.card{text-decoration:none;color:#2A1B0F}a.card:hover{transform:translateY(-2px
 .tabs{display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap}.tabs button{font:inherit;font-weight:800;font-size:15px;padding:9px 16px;border-radius:999px;border:2px solid #E8D9C4;background:#fff;color:#2A1B0F;cursor:pointer}
 .tabs button[aria-selected=true]{background:#2A1B0F;border-color:#2A1B0F;color:#fff}.tabs button:focus-visible{outline:3px solid #E8741E;outline-offset:2px}
 @media print{@page{margin:14mm}body{background:#fff;font-size:12pt}.pv,header.top,footer.bot,.btns,details,.share,.bar,form,#cd+.unit+button{display:none!important}
-.hero,.grid{display:none!important}.layout{display:block}.box{padding:0;box-shadow:none;border:0}table{font-size:12pt}
+.hero,.grid,.ad{display:none!important}.layout{display:block}.box{padding:0;box-shadow:none;border:0}table{font-size:12pt}
 a{color:#000;text-decoration:none}h1{font-size:22pt;margin:0 0 8px}main::after{content:"koululomat.fi – tiedot kunnan omasta lähteestä";display:block;margin-top:12px;font-size:10pt}}
 .cmpr{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid #F2E6D3;font-size:16px}.cmpr span{font-weight:700;color:#5F4B3A}.cmpr b{text-align:right}
 .sr{position:absolute;left:-9999px}
@@ -294,6 +302,7 @@ form textarea,details input{width:100%;padding:10px 12px;border:2px solid #F0D9B
 .list{columns:3 210px;column-gap:20px;padding:0;list-style:none;margin:0}.list li{break-inside:avoid;padding:4px 0}
 .list a{text-decoration:none;font-weight:700;color:#2A1B0F;display:inline-block;min-height:28px}.list a:hover{color:#9A3D06}
 .wk{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.ad{display:none;margin:24px 0}.ad:has(ins[data-ad-status=filled]){display:block}.ad small{display:block;font-size:14px;color:#6B5847;margin-bottom:4px}
 footer.bot{padding:26px 0 40px;font-size:14px;color:#6B5847;text-align:center}
 """ + articles.CSS + """
 @media(min-width:900px){.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.hh{font-size:48px}h1{font-size:40px}.hero .big{font-size:160px}.hero{padding:36px}}
@@ -368,15 +377,20 @@ def page(title, desc, body, path, schema=None, theme="brand", top_search=True, l
     if alt and "fi" in alt:
         hl += f'<link rel="alternate" hreflang="x-default" href="{BASE}{alt["fi"]}">'
     sd = f'<script type="application/ld+json">{json.dumps(schema, ensure_ascii=False)}</script>' if schema else ""
+    ads = not PREVIEW and g[1] and g[0] in ADS_TYPES
+    ad_js = '<script src="/ads.js" defer></script>' if ads else ""
+    ad_box = (f'<aside class="ad" aria-label="{T[lang]["ad"]}"><small>{T[lang]["ad"]}</small><ins class="adsbygoogle" style="display:block" '
+              f'data-ad-client="{ADS_CLIENT}" data-ad-slot="{html.escape(ADS_SLOT)}" data-ad-format="auto" data-full-width-responsive="true"></ins></aside>'
+              if ads and ADS_SLOT else "")
     return f"""<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html.escape(title)}</title><meta name="description" content="{html.escape(desc)}">{robots}
-<link rel="canonical" href="{BASE}{path}">{hl}<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/logo.svg" type="image/svg+xml">
+<meta name="google-adsense-account" content="{ADS_CLIENT}"><link rel="canonical" href="{BASE}{path}">{hl}<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/logo.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-180.png"><link rel="manifest" href="/site.webmanifest"><meta name="theme-color" content="{THEME[theme][0]}">
 <link rel="preload" href="/fonts/nunito-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/nunito-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
-<style>{CSS}</style>{sd}<script src="/ac.js" defer></script><script src="/e.js" defer></script></head><body style="{theme_style(theme)}" data-pt="{g[0]}" data-own="{1 if g[1] else 0}">{pv}
+<style>{CSS}</style>{sd}<script src="/ac.js" defer></script><script src="/e.js" defer></script>{ad_js}</head><body style="{theme_style(theme)}" data-pt="{g[0]}" data-own="{1 if g[1] else 0}">{pv}
 <div class="wrap"><header class="top"><a class="brand" href="{T[lang]["home"]}">{LOGO.format(s=40)}<b>Koulu<span>lomat</span></b></a>
 {search_form("q", lang=lang) if top_search else ""}</header>
-<main>{body}</main>
+<main>{body}{ad_box}</main>
 <footer class="bot">{T[lang]["foot"]}<br>© {date.today().year} {OWNER}</footer></div>
 </body></html>"""
 
@@ -1206,8 +1220,9 @@ lautakunnan päätöksestä, kunnan verkkosivulta tai sen liitteestä. Muiden ko
 <li>Kuntasivun vertailu naapurikuntiin käyttää kuntien rajanaapuruutta (Wikidata, CC0) ja vain kuntia, joilla on oma lähde.</li></ul>
 <h2>Oikeudet</h2><p>Viranomaisen päätöksiin ei ole tekijänoikeutta (tekijänoikeuslaki 9 §). Päivämäärät ovat faktoja.</p>
 <h2>Ylläpitäjä</h2><p>{OWNER}</p></section>""", "/tietoa/", g=("menetelma", True, "menetelmä ja lähteet")))
-    write("/tietosuoja/", page("Tietosuoja | Koululomat", "Koululomat ei käytä evästeitä eikä seurantaa. Nimetön laskuri ilman tunnisteita.",
-                               f"""<h1>Tietosuoja</h1><section class="box"><p>Palvelu ei käytä evästeitä, seurantaa eikä kohdennettua mainontaa. Emme tunnista emmekä profiloi kävijöitä. Kävijöinä on myös lapsia.</p>
+    write("/tietosuoja/", page("Tietosuoja | Koululomat", "Koululomat ei seuraa eikä profiloi kävijöitä. Vain ei-personoidut mainokset ja nimetön laskuri ilman tunnisteita.",
+                               f"""<h1>Tietosuoja</h1><section class="box"><p>Palvelu ei käytä seurantaa eikä kohdennettua mainontaa. Emme itse tunnista emmekä profiloi kävijöitä emmekä käytä omia evästeitä. Kävijöinä on myös lapsia.</p>
+<p><b>Mainokset (Google AdSense):</b> kunta- ja lomasivuilla voi olla mainos sisällön jälkeen, merkittynä sanalla \"Mainos\". Pyydämme Googlelta vain ei-personoituja mainoksia: niitä ei valita kävijän tietojen tai selaushistorian perusteella, vaan esimerkiksi sivun aiheen ja karkean sijainnin (maa tai kaupunki) mukaan. Google voi silti käyttää evästeitä tai muuta selaimen tallennustilaa mainosten näyttökertojen rajaamiseen, koostettuun raportointiin ja väärinkäytösten estämiseen. EU:ssa Google kysyy tähän suostumuksen. Mainoksia ei ladata lainkaan, jos selaimessa on Do Not Track- tai Global Privacy Control -asetus. Lisätietoa: <a href="https://policies.google.com/technologies/ads?hl=fi" rel="nofollow">Googlen mainonnan käytännöt</a>.</p>
 <p><b>Nimetön laskuri:</b> laskemme päiväkohtaisina summina, montako kertaa sivutyyppejä avattiin, mitä nappeja painettiin (esim. "kalenteri", "jaa") ja montako kävijää poistui alle 15 sekunnissa. Emme tallenna IP-osoitetta, selainta, evästeitä emmekä mitään tunnistetta. Laskuri ei toimi, jos selaimessa on Do Not Track- tai Global Privacy Control -asetus.</p>
 <p><b>Cloudflare Web Analytics:</b> Cloudflare laskee sivulataukset evästeettömästi ja ilman sormenjälkeä; emme saa siitä tietoa yksittäisistä kävijöistä.</p>
 <p><b>Virheilmoitukset:</b> tallennamme vain viestin, kunnan ja mahdollisen lähdelinkin. Emme tallenna nimeä, sähköpostia emmekä IP-osoitetta. Ilmoitukset poistetaan 24 kuukauden kuluttua.</p>

@@ -33,7 +33,8 @@ OWN_DOMAINS = {"paivanlounas.fi", "latutilanne.com", "parkpenny.com", "evbattery
                "asumisenhinta.fi", "halytyskartta.fi", "pitopilates.com", "pitopilates.fi"}
 
 
-BEACON_RX = re.compile(r"^https?://([^/]+\.)?cloudflareinsights\.com/|/cdn-cgi/rum|/api/e$")  # myös oma laskuri (K4-D)
+BEACON_RX = re.compile(r"^https?://([^/]+\.)?cloudflareinsights\.com/|/cdn-cgi/rum|/api/e$"  # myös oma laskuri (K4-D)
+                       r"|^https?://([^/]+\.)?(googlesyndication\.com|doubleclick\.net|googleadservices\.com|adtrafficquality\.google)/")  # AdSense (N53): testi ei saa tuottaa näyttökertoja
 
 
 def nobeacon(pg):
@@ -45,7 +46,7 @@ def nobeacon(pg):
     if not getattr(ctx, "_nobeacon", False):
         ctx.route(BEACON_RX, lambda r: r.abort())
         ctx.on("requestfinished", lambda req: BEACON_RX.search(req.url)
-               and fail("beacon", f"Web Analytics -pyyntö meni läpi testissä: {req.url[:80]}"))
+               and fail("beacon", f"Web Analytics-, laskuri- tai mainospyyntö meni läpi testissä: {req.url[:80]}"))
         ctx._nobeacon = True
     return pg
 
@@ -117,6 +118,12 @@ def check_pages(urls, pages, links, extra):
         lang = (re.search(r'<html lang="(\w+)"', t) or [None, ""])[1]
         if u.startswith("/sv/") != (lang == "sv"):
             issues["väärä lang-attribuutti"].append(u)
+        # AdSense (N53): vahvistusmeta kaikille sivuille; mainoskoodi vain indeksoitaville kunta- ja lomasivuille
+        if 'name="google-adsense-account" content="ca-pub-1421922359984193"' not in t:
+            issues["AdSense-meta puuttuu"].append(u)
+        pt = (re.search(r'data-pt="([a-z_]+)"', t) or [None, ""])[1]
+        if ("/ads.js" in t) != (pt in ("kunta", "kunta_sv", "loma", "loma_sv")):
+            issues["mainoskoodi väärällä sivulla (vain kunta- ja lomasivut)"].append(f"{u} ({pt})")
         # spämmisuoja (N61): linkit Branun muihin sivustoihin aina rel="nofollow"
         for tag in re.findall(r"<a\b[^>]*>", t):
             h = re.search(r'href="https?://(?:www\.)?([^/"]+)', tag)
@@ -146,6 +153,12 @@ def check_pages(urls, pages, links, extra):
             r = httpx.get(BASE + old, timeout=30, follow_redirects=False)
             if r.status_code not in (301, 308):
                 issues["yhdistetty sivu ei ohjaa (301)"].append(f"{old} -> {r.status_code}")
+        r = httpx.get(BASE + "/ads.txt", timeout=30)
+        if r.status_code != 200 or "google.com, pub-1421922359984193, DIRECT, f08c47fec0942fa0" not in r.text or "<html" in r.text.lower():
+            issues["ads.txt puuttuu tai väärä"].append(f"{r.status_code} {r.text[:40]!r}")
+        for u in est[:1]:
+            if "/ads.js" in httpx.get(BASE + u, timeout=30).text:
+                issues["mainoskoodi noindex-arviosivulla"].append(u)
         lm = re.findall(r"<lastmod>([^<]+)", sm_text)
         if lm and len(lm) > 50 and len(set(lm)) == 1 and lm[0] == dt.date.today().isoformat():
             issues["lastmod sama tänään kaikilla sivuilla (ei rehellinen)"].append(f"{len(lm)} sivua")

@@ -302,7 +302,7 @@ form textarea,details input{width:100%;padding:10px 12px;border:2px solid #F0D9B
 .list{columns:3 210px;column-gap:20px;padding:0;list-style:none;margin:0}.list li{break-inside:avoid;padding:4px 0}
 .list a{text-decoration:none;font-weight:700;color:#2A1B0F;display:inline-block;min-height:28px}.list a:hover{color:#9A3D06}
 .wk{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
-.ad{display:none;margin:24px 0}.ad:has(ins[data-ad-status=filled]){display:block}.ad small{display:block;font-size:14px;color:#6B5847;margin-bottom:4px}
+.ad{display:none;margin:24px 0}.ads-on .ad{display:block}.ad ins.adsbygoogle{min-height:280px}.ad:has(ins[data-ad-status=unfilled]){display:none}.ad small{display:block;font-size:14px;color:#6B5847;margin-bottom:4px}
 footer.bot{padding:26px 0 40px;font-size:14px;color:#6B5847;text-align:center}
 """ + articles.CSS + """
 @media(min-width:900px){.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.hh{font-size:48px}h1{font-size:40px}.hero .big{font-size:160px}.hero{padding:36px}}
@@ -380,7 +380,7 @@ def page(title, desc, body, path, schema=None, theme="brand", top_search=True, l
     ads = not PREVIEW and g[1] and g[0] in ADS_TYPES
     ad_js = '<script src="/ads.js" defer></script>' if ads else ""
     ad_box = (f'<aside class="ad" aria-label="{T[lang]["ad"]}"><small>{T[lang]["ad"]}</small><ins class="adsbygoogle" style="display:block" '
-              f'data-ad-client="{ADS_CLIENT}" data-ad-slot="{html.escape(ADS_SLOT)}" data-ad-format="auto" data-full-width-responsive="true"></ins></aside>'
+              f'data-ad-client="{ADS_CLIENT}" data-ad-slot="{html.escape(ADS_SLOT)}" data-ad-format="auto" data-full-width-responsive="true" data-tag-for-age-treatment="1"></ins></aside>'
               if ads and ADS_SLOT else "")
     return f"""<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html.escape(title)}</title><meta name="description" content="{html.escape(desc)}">{robots}

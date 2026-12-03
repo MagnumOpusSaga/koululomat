@@ -124,6 +124,10 @@ def check_pages(urls, pages, links, extra):
         pt = (re.search(r'data-pt="([a-z_]+)"', t) or [None, ""])[1]
         if ("/ads.js" in t) != (pt in ("kunta", "kunta_sv", "loma", "loma_sv")):
             issues["mainoskoodi väärällä sivulla (vain kunta- ja lomasivut)"].append(f"{u} ({pt})")
+        # N74 (lapset): jokaisessa mainospaikassa ikämerkintä
+        for ins in re.findall(r"<ins\b[^>]*adsbygoogle[^>]*>", t):
+            if 'data-tag-for-age-treatment="1"' not in ins:
+                issues["mainospaikasta puuttuu ikämerkintä (N74)"].append(u)
         # spämmisuoja (N61): linkit Branun muihin sivustoihin aina rel="nofollow"
         for tag in re.findall(r"<a\b[^>]*>", t):
             h = re.search(r'href="https?://(?:www\.)?([^/"]+)', tag)
@@ -156,6 +160,12 @@ def check_pages(urls, pages, links, extra):
         r = httpx.get(BASE + "/ads.txt", timeout=30)
         if r.status_code != 200 or "google.com, pub-1421922359984193, DIRECT, f08c47fec0942fa0" not in r.text or "<html" in r.text.lower():
             issues["ads.txt puuttuu tai väärä"].append(f"{r.status_code} {r.text[:40]!r}")
+        a = httpx.get(BASE + "/ads.js", timeout=30).text
+        if 'setAttribute("data-tag-for-age-treatment", "1")' not in a or "requestNonPersonalizedAds = 1" not in a:
+            issues["ads.js: ikämerkintä tai ei-personoidut puuttuu (N74)"].append("/ads.js")
+        css = httpx.get(BASE + "/fi/helsinki/", timeout=30).text
+        if not re.search(r"\.ad ins\.adsbygoogle\{min-height:\d{3}px\}", css):
+            issues["mainospaikalta puuttuu varattu korkeus (N74, CLS)"].append("/fi/helsinki/")
         for u in est[:1]:
             if "/ads.js" in httpx.get(BASE + u, timeout=30).text:
                 issues["mainoskoodi noindex-arviosivulla"].append(u)

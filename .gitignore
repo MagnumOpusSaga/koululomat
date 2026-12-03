@@ -10,3 +10,7 @@ wd_sites.json
 kunta_maakunta.json
 fi_kunnat*.json
 fi_vaesto.json
+node_modules/
+package.json
+package-lock.json
+smoke_report.md

@@ -78,7 +78,7 @@ T = {"fi": {"wd": WD, "hol": {k: v["name"] for k, v in HOL.items()}, "week": "vi
             "adult": "Aikuisille: tarkat päivät", "rows": ["Koulu alkaa", "Syysloma", "Joululoma", "Talviloma (hiihtoloma)", "Koulu päättyy"],
             "perus": "Perusopetus", "tabs": ["Peruskoulu", "Esikoulu", "Lukio"], "tabl": "Koulumuoto", "full": ["Esiopetus", "Lukio"],
             "note": "Lomapäivät ovat arkipäiviä, viikonloput tulevat lisäksi. Yksittäisten koulujen päivät voivat poiketa.",
-            "src": "Lähteet", "upd": "Tarkistettu", "calc": "koulupäiviä laskettu", "docd": "koulupäiviä kunnan ilmoituksen mukaan", "law": "laki",
+            "src": "Lähteet", "words": "Lähteen sanamuoto", "upd": "Tarkistettu", "calc": "koulupäiviä laskettu", "docd": "koulupäiviä kunnan ilmoituksen mukaan", "law": "laki",
             "noyear": "arvio – kunnan päätöstä ei vielä löytynyt, tarkista koululta",
             "frows": ["Lukukausi alkaa", "Syysloma", "Syyslukukausi päättyy", "Joululoma", "Kevätlukukausi alkaa", "Talviloma (hiihtoloma)", "Lukukausi päättyy"],
             "fnone": lambda full, F: (f"Kunnan lähteestä ei löytynyt erikseen ilmoitettuja päiviä ({full.lower()}). "
@@ -103,7 +103,7 @@ T = {"fi": {"wd": WD, "hol": {k: v["name"] for k, v in HOL.items()}, "week": "vi
             "adult": "Exakta datum för vuxna", "rows": ["Skolan börjar", "Höstlov", "Jullov", "Sportlov (vinterlov)", "Skolan slutar"],
             "perus": "Grundskola", "tabs": ["Grundskola", "Förskola", "Gymnasium"], "tabl": "Skolform", "full": ["Förskoleundervisning", "Gymnasium"],
             "note": "Lovdagarna är vardagar, veckosluten kommer till. Enskilda skolor kan ha avvikande dagar.",
-            "src": "Källor", "upd": "Kontrollerad", "calc": "skoldagar beräknade", "docd": "skoldagar enligt kommunen", "law": "lag",
+            "src": "Källor", "words": "Källans ordalydelse", "upd": "Kontrollerad", "calc": "skoldagar beräknade", "docd": "skoldagar enligt kommunen", "law": "lag",
             "noyear": "uppskattning – kommunens beslut har inte hittats ännu, kontrollera med skolan",
             "frows": ["Terminen börjar", "Höstlov", "Höstterminen slutar", "Jullov", "Vårterminen börjar", "Sportlov (vinterlov)", "Terminen slutar"],
             "fnone": lambda full, F: ("Kommunens källa anger inga separata datum för " + ("förskoleundervisningen. Förskolan följer ofta grundskolans lov, men start och slut kan avvika. Kontrollera med daghemmet eller skolan."
@@ -276,7 +276,6 @@ h2{font-size:22px;font-weight:900;margin:0 0 10px}
 .hero .big{font-size:120px;line-height:.95;font-weight:900;letter-spacing:-.03em}
 .hero .unit{font-size:30px;font-weight:900;margin:0}
 .share{display:inline-flex;align-items:center;gap:8px;min-height:48px;margin:12px 0 4px;padding:0 20px;border-radius:99px;border:2px solid currentColor;background:rgba(0,0,0,.2);color:inherit;font:900 17px Nunito,system-ui;cursor:pointer}.share:hover{background:rgba(0,0,0,.3)}.share[hidden]{display:none}
-.hero .when{font-size:19px;font-weight:800;margin:8px 0 0}
 .bar{width:100%;max-width:420px;margin-top:14px}.bar>div{height:18px;border-radius:99px;background:var(--track,rgba(255,255,255,.3));overflow:hidden}
 .bar i{display:block;height:100%;border-radius:99px;background:var(--bar,#FFE08A)}.bar p{margin:6px 0 0;font-size:19px;font-weight:800}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
@@ -454,18 +453,16 @@ def hero(rec, today, lang="fi"):
         if s0 <= today:
             pct = max(0, min(100, round(100 * (today - s0).days / max(1, (a - s0).days))))
             bar = f'<div class="bar"><div><i style="width:{pct}%"></i></div><p>{L["bar"]} {pct} %</p></div>'
-    name = L["hol"][k]
-    when = (f"{L['starts']} {fmt(a.isoformat(), lang=lang)}" if k == "kesa" else fmt(a.isoformat(), b.isoformat())) + \
-           (f" · {L['week']} {week(a.isoformat())}" if k in ("syys", "talvi") else "")
     if ongoing:
         body = f'<p class="lead">{L["now"](k)}</p><div class="big" aria-hidden="true">🎉</div>{share_btn(nm, text=f"{nm}: {L["now"](k)}", lang=lang)}'
     else:
+        name = L["hol"][k]
         hv = name.lower() if lang == "fi" else name.lower() + "et"
         body = (f'<p class="lead">{L["to"](k)}</p><div class="big" id="cd" data-d="{a.isoformat()}">{n}</div>'
                 f'<p class="unit">{L["night"](n)}!</p>{share_btn(nm, hol=hv, lang=lang)}')
     est = conf == "arvio"
     return (f'<section class="hero{" est" if est else ""}" data-live aria-label="{"Lähtölaskuri" if lang == "fi" else "Nedräkning"}">{icon(k, 64, "currentColor")}{body}'
-            f'<p class="when">{when}{f" ({L["est"]})" if est else ""}</p><p style="margin:6px 0 0">{badge(conf, lang)}</p>{bar}</section>')
+            f'<p style="margin:6px 0 0">{badge(conf, lang)}</p>{bar}</section>')  # N52: ei päiväriviä (päivät ylimmällä rivillä, korteissa ja taulukossa)
 
 
 def next_kind(rec, today):
@@ -689,32 +686,29 @@ def facts(rec, lang, stats, names, year="2026-2027", today=None):
         return t + "."
 
     wd = T[lang]["wd"]
-    if "start" in f:
-        a = d(f["start"]["start"])
-        out.append((f"Skolan börjar {wd[a.weekday()]} {a.day}.{a.month}.{a.year}." if sv else
-                    f"Koulu alkaa {WD_LONG[a.weekday()]} {a.day}.{a.month}.{a.year}."))
+    # N52: päivät ovat jo korteissa ja taulukossa -> täällä vain vertailu (maakunta, naapurit) ja tieto, jota muualla ei ole
     for k in ("syys", "talvi"):
         x = f[k]
         w = week(x["start"])
-        lbl = ("höstlovet" if k == "syys" else "sportlovet") if sv else ("syysloma" if k == "syys" else "hiihtoloma")
-        out.append((f"{lbl.capitalize()} är vecka {w} ({fmt(x['start'], x['end'])})." if sv else f"{lbl.capitalize()} on viikolla {w} ({fmt(x['start'], x['end'])}).")
-                   + cmp(k, w, "vecka" if sv else ("viikko", "viikkoa")))
+        c = cmp(k, w, "vecka" if sv else ("viikko", "viikkoa"))
+        if c:
+            lbl = ("Höstlovet" if k == "syys" else "Sportlovet") if sv else ("Syysloma" if k == "syys" else "Hiihtoloma")
+            out.append(f"{lbl} {'v.' if sv else 'vk'} {w}." + c)
     j = f["joulu"]
     ja, jb = d(j["start"]), d(j["end"]) + timedelta(1)
     while jb.weekday() >= 5:
         jb += timedelta(1)
     t1 = (v.get("extra") or {}).get("term1_end")
-    out.append((f"Jullovet börjar {wd[ja.weekday()]} {ja.day}.{ja.month}. och skolan fortsätter {wd[jb.weekday()]} {jb.day}.{jb.month}.{jb.year}." if sv else
-                f"Joululoma alkaa {WD_LONG[ja.weekday()]} {ja.day}.{ja.month}. ja koulu jatkuu {WD_LONG[jb.weekday()]} {jb.day}.{jb.month}.{jb.year}.")
+    out.append((f"Efter jullovet fortsätter skolan {wd[jb.weekday()]} {jb.day}.{jb.month}.{jb.year}." if sv else
+                f"Joululoman jälkeen koulu jatkuu {WD_LONG[jb.weekday()]} {jb.day}.{jb.month}.{jb.year}.")
                + (((" Julfesten är på lördag " if sv else " Joulujuhla on lauantaina ") + f"{d(t1).day}.{d(t1).month}." + (" (skoldag)." if sv else " (koulupäivä)."))
                   if t1 and d(t1).weekday() == 5 else "")
                + cmp("joulu", j["start"], "startdag" if sv else ("alkupäivä", "alkupäivää")))
     e = f.get("end")
-    if e:
+    if e and str(e.get("quote", "")).startswith("laki"):
         ea = d(e["start"])
-        derived = str(e.get("quote", "")).startswith("laki")
-        out.append((f"Skolan slutar {wd[ea.weekday()]} {ea.day}.{ea.month}.{ea.year}" if sv else f"Koulu loppuu {WD_LONG[ea.weekday()]} {ea.day}.{ea.month}.{ea.year}")
-                   + ((" (enligt lagen, vecka 22)." if sv else " (lain mukaan viikon 22 lauantaina).") if derived else "."))
+        out.append(f"Skolans sista dag {ea.day}.{ea.month}. är härledd ur lagen (lördag vecka 22), kommunen har inte angett den." if sv else
+                   f"Koulun viimeinen päivä {ea.day}.{ea.month}. on johdettu laista (viikon 22 lauantai), kunta ei ole ilmoittanut sitä.")
     if uniform:
         n_u = max(n for _, n in uniform)
         lbl = {"syys": ("höstlovets vecka", "syysloman viikko"), "talvi": ("sportlovets vecka", "hiihtoloman viikko"),
@@ -734,18 +728,10 @@ def facts(rec, lang, stats, names, year="2026-2027", today=None):
     free = [x for x in ex.get("free") or [] if d(x).weekday() < 5 and d(x) not in PUBLIC_HOLIDAYS]  # arkipyhät eivät ole kunnan vapaapäiviä
     if free:
         out.append(("Lediga dagar: " if sv else "Vapaapäivät: ") + ", ".join(f"{wd[d(x).weekday()]} {d(x).day}.{d(x).month}." for x in free))
-    n_days = v.get("days_doc") if v.get("days_doc") == v.get("days_expected") else (v.get("days_calc") if v.get("days_calc") == v.get("days_expected") else None)
-    if n_days:
-        out.append(f"Läsåret har {n_days} skoldagar." if sv else f"Lukuvuodessa on {n_days} koulupäivää.")
     for F, (fi_n, sv_n) in (("esi", ("Esiopetuksen", "Förskolans")), ("lukio", ("Lukion", "Gymnasiets"))):
         fy = ((rec.get("forms") or {}).get(F) or {}).get(year)
         if fy and len(fy) >= 2 and not form_diff(rec, F).get(year):
             out.append(f"{sv_n} datum är desamma som grundskolans." if sv else f"{fi_n} päivät ovat samat kuin perusopetuksessa.")
-    v2 = rec["years"].get("2027-2028")
-    if G.own(v2):
-        t2 = v2["fields"]["talvi"]
-        out.append((f"Läsåret 2027–2028 är redan beslutat: sportlov vecka {week(t2['start'])}." if sv else
-                    f"Lukuvuosi 2027–2028 on jo päätetty: hiihtoloma viikolla {week(t2['start'])}."))
     head = "Kort om " + nm if sv else nm + " lyhyesti"
     return f'<section class="box facts"><h2>{html.escape(head)}</h2><ul>' + "".join(f"<li>{x if isinstance(x, Markup) else html.escape(x)}</li>" for x in out) + "</ul></section>"
 
@@ -772,6 +758,41 @@ def topline(rec, today, lang="fi"):
         return (f'<p class="topline{" est" if est else ""}" id="tl" data-k="{k}">{html.escape(t)}'
                 + (f' <span class="b est">{L["conf"]["arvio"]}</span>' if est else "") + "</p>")
     return ""
+
+
+# N52: lähteen sanatarkka ote jokaisesta lomasta ("Syysloma 12.-18.10.2026"). Kunnan oma teksti, ei meidän muotoilua:
+# näyttää, mistä päivä on luettu (luottamus) ja on jokaisella sivulla erilainen. Näytetään vain, kun ote on siisti ja täsmää luettuun päivään.
+_KW = {"syys": r"(syys\w*loma\w*|syysloma\w*|höstlov\w*|lokaloma\w*)", "joulu": r"(joulu\w*loma\w*|jullov\w*)",
+       "talvi": r"(talviloma\w*|hiihtoloma\w*|sportlov\w*|vinterlov\w*)"}
+_WDX = r"(?:(?:ma|ti|ke|to|pe|la|su|må|on|fr|lö|sö)\w*\.?\s*)?"
+_RNG = re.compile(_WDX + r"\d{1,2}\.(?:\d{1,2}\.?)?(?:\d{4})?\s*[-–—]+\s*" + _WDX + r"\d{1,2}\.\d{1,2}\.(?:\d{4})?", re.I)
+
+
+def source_words(v):
+    out = []
+    for k in ("syys", "joulu", "talvi"):
+        x = v["fields"].get(k)
+        q = re.sub(r"\s+", " ", str((x or {}).get("quote") or ""))
+        if not x or not q or q.startswith("laki"):
+            continue
+        a, b = d(x["start"]), d(x["end"])
+        for m in re.finditer(_KW[k], q, re.I):
+            rest = q[m.end():m.end() + 60]
+            r = _RNG.search(rest)
+            if not r or r.start() > 25:
+                continue
+            t = (q[m.start():m.end()] + rest[:r.end()]).strip()
+            nums = [int(n) for n in re.findall(r"(\d{1,4})\.?", r.group())]
+            years = [n for n in nums if n > 31]
+            months = re.findall(r"\d{1,2}\.(\d{1,2})\.", r.group())
+            if a.day not in nums or (years and years[-1] != b.year) or not months or int(months[-1]) != b.month:
+                continue  # ei täsmää luettuun päivään (esim. kirjoitusvirhe vuodessa) -> ei näytetä
+            t = re.sub(r"\s*\|\s*", " ", t).rstrip(" ,:;(")
+            if t.count("(") != t.count(")"):
+                t = t.replace("(", "").replace(")", "")
+            out.append(t)
+            break
+    return out if len(out) >= 2 else []
 
 
 def adult_table(rec, lang="fi"):
@@ -808,8 +829,14 @@ def adult_table(rec, lang="fi"):
         else:
             srcs.append(f"{yy}: {L['noyear']}")
     upd = d(max(v["updated"] for _, v in years))
+    words = []
+    for y, v in years:
+        w = source_words(v) if v["confidence"] != "arvio" else []
+        if w:
+            words.append(f'{y.replace("-", "–")}: ' + " · ".join(f"”{html.escape(x)}”" for x in w))
+    words_p = f'<p class="src">{L["words"]} – {" ; ".join(words)}</p>' if words else ""
     perus = (f'<div style="overflow-x:auto"><table><thead><tr><th>{L["perus"]}</th>{head}</tr></thead>'
-             f'<tbody>{body}</tbody></table></div><p class="src">'
+             f'<tbody>{body}</tbody></table></div>{words_p}<p class="src">'
              f'{L["src"]} – {" · ".join(srcs)}. {L["upd"]} {upd.day}.{upd.month}.{upd.year}.</p>')
     tabs = [("perus", L["tabs"][0], perus)]
     for F, nm, full in (("esi", L["tabs"][1], L["full"][0]), ("lukio", L["tabs"][2], L["full"][1])):

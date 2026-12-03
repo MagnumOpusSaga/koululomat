@@ -16,10 +16,7 @@
   var T = new Date(); T.setHours(0, 0, 0, 0);
   function days(a, b) { return Math.round((b - a) / 864e5); }
   function nn(n) { return n === 1 ? S.n1 : S.n2; }
-  function wk(d) { d = new Date(d); d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7); var w1 = new Date(d.getFullYear(), 0, 4);
-    return 1 + Math.round(((d - w1) / 864e5 - 3 + (w1.getDay() + 6) % 7) / 7); }
   function f1(d, y) { return d.getDate() + "." + (d.getMonth() + 1) + "." + (y ? d.getFullYear() : ""); }
-  function range(a, b) { return a.getFullYear() === b.getFullYear() ? f1(a) + "–" + f1(b, 1) : f1(a, 1) + "–" + f1(b, 1); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
   // pelkkä hiihtolomasivu tms.: #cd + data-e (loppu) + data-k
@@ -86,15 +83,13 @@
       bar = '<div class="bar"><div><i style="width:' + pct + '%"></i></div><p>' + S.bar + " " + pct + " %</p></div>";
     }
   }
-  var when = (k === "kesa" ? S.starts + " " + S.wd[a.getDay()] + " " + f1(a, 1) : range(a, b)) +
-             (k === "syys" || k === "talvi" ? " · " + S.week + " " + wk(a) : "");
   var hv = SV ? S.hol[k].toLowerCase() + "et" : S.hol[k].toLowerCase();
   var share = function (attrs) { return '<button class="share" type="button" hidden data-name="' + esc(H.n) + '"' + attrs + ">" + H.sh + "</button>"; };
   var body = on
     ? '<p class="lead">' + S.now(k) + '</p><div class="big" aria-hidden="true">🎉</div>' + share(' data-text="' + esc(H.n + ": " + S.now(k)) + '"')
     : '<p class="lead">' + S.to(k) + '</p><div class="big" id="cd" data-d="' + nxt.s + '">' + n + '</div><p class="unit">' + nn(n) + "!</p>" + share(' data-hol="' + hv + '"');
   hero.className = "hero" + (est ? " est" : "");
-  hero.innerHTML = H.i[k] + body + '<p class="when">' + when + (est ? " (" + S.est + ")" : "") + '</p><p style="margin:6px 0 0">' + H.bd[nxt.c] + "</p>" + bar;
+  hero.innerHTML = H.i[k] + body + '<p style="margin:6px 0 0">' + H.bd[nxt.c] + "</p>" + bar;
   // väriprofiili seuraavan loman mukaan (arvio = brändiväri)
   var th = H.th[est ? "brand" : k];
   if (th) { document.body.setAttribute("style", th); var m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = th.match(/--hero:([^;]+)/)[1]; }

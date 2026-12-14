@@ -360,6 +360,13 @@ def sig_rec(rec):
             "forms": rec.get("forms") or {}}
 
 
+def sv_gate(raw, rec, group_n, own_words):
+    ok, why = G.kunta_sv(raw, rec)
+    if ok and G.sv_duplicate(None, group_n, own_words):
+        return False, "samat päivät kuin toisella ruotsinkielisellä kuntasivulla, ei omaa eroa (N84)"
+    return ok, why
+
+
 def page(title, desc, body, path, schema=None, theme="brand", top_search=True, lang="fi", alt=None, g=None, sig=None):
     """g = (sivutyyppi, indeksiin?, syy) indeksointiportilta. Sivu ilman tyyppiä on virhe."""
     if g is None:
@@ -1060,6 +1067,18 @@ def build(data_path, out_dir):
     L = T["sv"]
     sv_items = []
     sv_lomat, sv_views = {}, []
+    # N84: ruotsinkielisten kuntasivujen täsmälleen samat päivät (ei omaa eroa) -> noindex
+    sv_groups, sv_own_words = {}, {}
+    for rec0 in sv_recs:
+        r0, _ = view(raw_by_id[rec0["id"]], "sv")
+        sg = sig_rec(r0)["y"]
+        sv_groups[rec0["id"]] = json.dumps({y: {"f": v["f"], "d": v["d"]} for y, v in sg.items()}, sort_keys=True)
+        v1 = r0["years"].get(y1)
+        sv_own_words[rec0["id"]] = bool(v1 and v1["confidence"] != "arvio" and source_words(v1))
+    sv_group_n = {}
+    for rec0 in sv_recs:
+        if G.kunta_sv(raw_by_id[rec0["id"]], view(raw_by_id[rec0["id"]], "sv")[0])[0]:
+            sv_group_n[sv_groups[rec0["id"]]] = sv_group_n.get(sv_groups[rec0["id"]], 0) + 1
     for rec0 in sorted(sv_recs, key=lambda r: slug(r.get("name_sv") or r["name"])):
         rec, note = view(raw_by_id[rec0["id"]], "sv")
         s, ss = slug(rec["name"]), sv_slug[rec["id"]]
@@ -1084,7 +1103,7 @@ def build(data_path, out_dir):
                                      f"{nm}: skolornas lov 2026–2027 | Koululomat", f"{nm}: skolornas lov 2026–2027"), desc, body, f"/sv/{ss}/",
                                  {"@context": "https://schema.org", "@type": "WebPage", "name": f"Skolornas lov {nm}", "inLanguage": "sv",
                                   "about": {"@type": "City", "name": nm}}, theme=th, lang="sv", alt=alt,
-                                 g=("kunta_sv", *G.kunta_sv(raw_by_id[rec["id"]], rec)), sig=sig_rec(rec)))
+                                 g=("kunta_sv", *sv_gate(raw_by_id[rec["id"]], rec, sv_group_n.get(sv_groups[rec["id"]], 0), sv_own_words[rec["id"]])), sig=sig_rec(rec)))
         urls.append(f"/sv/{ss}/")
         sv_views.append((rec, ss, nm, GATE.ok(f"/sv/{ss}/")))
         (out / "sv" / ss / "lov.ics").write_text(ics(rec, "sv", f"{BASE}/sv/{ss}/"), encoding="utf-8")

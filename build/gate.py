@@ -51,6 +51,16 @@ def kunta_sv(raw, view_rec):
     return False, "vain suomenkielisten koulujen päivät (käännös, ei kielikohtaista dataa)"
 
 
+def sv_duplicate(sig, group_size, has_own_words):
+    """N84: ruotsinkielinen kuntasivu, jonka päivät ovat täsmälleen samat kuin vähintään yhden toisen indeksoitavan
+    ruotsinkielisen kuntasivun, eikä sivulla ole omaa eroa (ei kunnan lähteen sanamuotoa, ei toista lukuvuotta,
+    ei eri päivää) -> noindex. Sivu pysyy kävijöille; sama kysymys vastataan jo yhdellä indeksoitavalla sivulla
+    tai naapurikunnan sivulla (spämmisuoja, sääntö 2)."""
+    if group_size >= 2 and not has_own_words:
+        return True
+    return False
+
+
 def count_ok(n, minimum, what):
     return (n >= minimum), f"{n} {what} (raja {minimum})"
 

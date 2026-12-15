@@ -44,8 +44,12 @@ def homepage(mun: dict) -> str | None:
         return DOMAIN_OVERRIDES[mun["id"]]
     if mun.get("website"):  # virallinen verkkosivu (Wikidata P856, kuntanumero P1203)
         m = fetch.get(mun["website"])
+        if m.get("status") != 200:
+            m = fetch.get(mun["website"], max_age_h=0)  # tilapäinen virhe -> uusi yritys
         if m.get("status") == 200:
             return m["final_url"]
+        # virallinen osoite tiedossa: ei arvata muita verkkotunnuksia (sund.fi, vardo.fi eivät ole kuntia)
+        return mun["website"]
     s = slug(mun["fi"])
     tlds = [".fi", ".ax"]
     cands = []

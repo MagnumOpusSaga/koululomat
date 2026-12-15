@@ -9,7 +9,7 @@ import re
 import json
 import sys
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -128,7 +128,53 @@ def fill_estimates(out, now):
                                    "updated": now, "fields": est}
 
 
-def main(dirs):
+KEEP_DAYS = 60  # näin kauan edellisen ajon kunnan oma tieto pidetään, jos haku epäonnistuu
+
+
+def keep_previous(out, prev_paths, now):
+    """Jos kunnan oma tieto löytyi aiemmalla ajolla mutta ei tällä (sivu ei vastannut, haku ei osunut),
+    pidetään uusin aiempi oma tieto alkuperäisellä tarkistuspäivällä, enintään KEEP_DAYS päivää.
+    prev_paths: aiempien ajojen fi.json-tiedostot, uusin ensin. -> [(kunta, vuosi, pvm)]"""
+    prevs = []
+    for pp in prev_paths:
+        try:
+            prevs.append({r["id"]: r for r in json.loads(Path(pp).read_text())})
+        except Exception as e:
+            print(f"Aiempaa ajoa {pp} ei saatu ({e})", file=sys.stderr)
+    today = date.fromisoformat(now)
+    kept = []
+    for rec in out:
+        n0 = len(kept)
+        for y in YEARS:
+            if y in rec["years"]:
+                continue
+            for prev in prevs:
+                p = prev.get(rec["id"]) or {}
+                py = (p.get("years") or {}).get(y)
+                if not py or py.get("confidence") in (None, "arvio"):
+                    continue
+                try:
+                    age = (today - date.fromisoformat(py.get("updated") or "")).days
+                except ValueError:
+                    continue
+                if age > KEEP_DAYS:
+                    continue
+                rec["years"][y] = dict(py, kept=True)
+                kept.append((rec["name"], y, py.get("updated")))
+                for lg, ys in (p.get("alt") or {}).items():
+                    if y in ys and y not in (rec.get("alt") or {}).get(lg, {}):
+                        rec.setdefault("alt", {}).setdefault(lg, {})[y] = ys[y]
+                for F, ys in (p.get("forms") or {}).items():
+                    if y in ys and y not in (rec.get("forms") or {}).get(F, {}):
+                        rec.setdefault("forms", {}).setdefault(F, {})[y] = ys[y]
+                rec["home"] = rec.get("home") or p.get("home")
+                if rec.get("variant", "fi") == "fi" and p.get("variant"):
+                    rec["variant"] = p["variant"]
+                break
+    return kept
+
+
+def main(dirs, prev=None):
     muns = json.loads((ROOT / "fi_municipalities.json").read_text())
     res = {}
     for d in dirs:
@@ -158,6 +204,12 @@ def main(dirs):
                                     for k, x in fy.items()} for y, fy in ys.items() if y in YEARS}
                             for F, ys in forms.items()}
         out.append(rec)
+    # sivu ei vastannut tällä kertaa -> edellisen ajon oma tieto pysyy (ei pudota arvioksi)
+    if prev:
+        kept = keep_previous(out, prev, now)
+        for name, y, d in kept:
+            print(f"Pidetty edellisestä ajosta: {name} {y} (tarkistettu {d})", file=sys.stderr)
+        print(f"Pidetty edellisestä ajosta: {len(kept)} kunta-vuotta", file=sys.stderr)
     # toisen kunnan sivulta luettu lähde ei ole kunnan oma lähde -> pois (ja arvioksi alla)
     for name, y, src in drop_foreign(out):
         print(f"Hylätty lähde (toisen kunnan sivu): {name} {y} {src}", file=sys.stderr)
@@ -169,4 +221,6 @@ def main(dirs):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:] or [str(ROOT / "out")])
+    args = [a for a in sys.argv[1:] if not a.startswith("--prev=")]
+    prev = [x for a in sys.argv[1:] if a.startswith("--prev=") for x in a[7:].split(",") if x]
+    main(args or [str(ROOT / "out")], prev)

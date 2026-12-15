@@ -957,6 +957,8 @@ var x=Math.round((t-n)/864e5),sv=document.documentElement.lang=='sv';if(x>=0){e.
 def build(data_path, out_dir):
     raw = json.loads(Path(data_path).read_text())
     # sama tarkistus kuin consolidate.py:ssä, jotta jo julkaistu data korjautuu heti (deploy käyttää valmista fi.json:ia)
+    for name, y, k in consolidate.apply_corrections(raw):
+        print(f"Korjattu kunnan omasta lähteestä: {name} {y} {k}")
     gone = consolidate.drop_foreign(raw)
     if gone:
         consolidate.fill_estimates(raw, date.today().isoformat())

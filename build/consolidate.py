@@ -174,6 +174,24 @@ def keep_previous(out, prev_paths, now):
     return kept
 
 
+def apply_corrections(out):
+    """Korjaukset kunnan omasta lähteestä (data/corrections.json), kun lähteet ovat ristiriidassa.
+    Korjaus koskee vain täsmälleen kirjattua väärää arvoa ('was'): jos kunnan data muuttuu, korjaus ei enää osu."""
+    p = ROOT / "data" / "corrections.json"
+    if not p.exists():
+        return []
+    done = []
+    by_id = {r["id"]: r for r in out}
+    for c in json.loads(p.read_text()):
+        f = (((by_id.get(c["id"]) or {}).get("years") or {}).get(c["year"]) or {}).get("fields", {}).get(c["field"])
+        if not f or [f.get("start"), f.get("end")] != c["was"]:
+            continue
+        f.update(start=c["start"], end=c["end"], quote=c["quote"], sources=[c["source"]] + [s for s in f.get("sources") or [] if s != c["source"]],
+                 correction=c["reason"])
+        done.append((by_id[c["id"]]["name"], c["year"], c["field"]))
+    return done
+
+
 def main(dirs, prev=None):
     muns = json.loads((ROOT / "fi_municipalities.json").read_text())
     res = {}
@@ -210,6 +228,8 @@ def main(dirs, prev=None):
         for name, y, d in kept:
             print(f"Pidetty edellisestä ajosta: {name} {y} (tarkistettu {d})", file=sys.stderr)
         print(f"Pidetty edellisestä ajosta: {len(kept)} kunta-vuotta", file=sys.stderr)
+    for name, y, k in apply_corrections(out):
+        print(f"Korjattu kunnan omasta lähteestä: {name} {y} {k}", file=sys.stderr)
     # toisen kunnan sivulta luettu lähde ei ole kunnan oma lähde -> pois (ja arvioksi alla)
     for name, y, src in drop_foreign(out):
         print(f"Hylätty lähde (toisen kunnan sivu): {name} {y} {src}", file=sys.stderr)

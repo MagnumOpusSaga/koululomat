@@ -957,8 +957,6 @@ var x=Math.round((t-n)/864e5),sv=document.documentElement.lang=='sv';if(x>=0){e.
 def build(data_path, out_dir):
     raw = json.loads(Path(data_path).read_text())
     # sama tarkistus kuin consolidate.py:ssä, jotta jo julkaistu data korjautuu heti (deploy käyttää valmista fi.json:ia)
-    for name, y, k in consolidate.apply_corrections(raw):
-        print(f"Korjattu kunnan omasta lähteestä: {name} {y} {k}")
     gone = consolidate.drop_foreign(raw)
     if gone:
         consolidate.fill_estimates(raw, date.today().isoformat())
@@ -1004,6 +1002,16 @@ def build(data_path, out_dir):
             SIGS["sv"].pop(r0["id"], None)
     # (fi-nimi, sv-nimi, fi-osoite, väkiluku, sv-osoite) – 'Lyhyesti'-vertailun nimet ja linkit
     names = {r["id"]: (r["name"].split(" - ")[0], r.get("name_sv") or r["name"], slug(r["name"]), r.get("pop") or 0, sv_slug.get(r["id"])) for r in raw}
+    # Hiihtolomaviikkojen valtakunnallinen ruuhkamittari (osuus Suomen väestöstä viikoittain)
+    tal_pop, tal_cnt = {}, {}
+    tot_pop = sum((r.get("pop") or 0) for r in raw) or 1
+    for r in data:
+        t0 = (r["years"].get(y1) or {}).get("fields", {}).get("talvi")
+        if t0 and t0.get("start"):
+            wk = week(t0["start"])
+            tal_pop[wk] = tal_pop.get(wk, 0) + (names.get(r["id"], ("", "", "", 0))[3] or 0)
+            tal_cnt[wk] = tal_cnt.get(wk, 0) + 1
+    peak_wk = max(tal_pop, key=tal_pop.get) if tal_pop else None
     for rec in data:
         s = slug(rec["name"])
         alt = {"fi": f"/fi/{s}/", "sv": f"/sv/{sv_slug[rec['id']]}/"} if rec["id"] in sv_slug else None
@@ -1014,15 +1022,22 @@ def build(data_path, out_dir):
         else:
             top = '<section class="box"><p>Tämän kunnan lomia ei vielä löytynyt. Jos tiedät lähteen, ilmoita se alla – luemme sen.</p></section>'
         cmp_url = HPAGE[nk][0] if nk else "/fi/hiihtoloma-2027/"
+        tal = (rec["years"].get(y1) or {}).get("fields", {}).get("talvi")
+        crowd_html = ""
+        if tal and tal.get("start"):
+            twk = week(tal["start"])
+            pct = round(100 * tal_pop.get(twk, 0) / tot_pop)
+            cnt = tal_cnt.get(twk, 0)
+            note = "vilkkain hiihtolomaviikko" if twk == peak_wk else ("rauhallisempi lomaviikko" if pct < 25 else "keskivilkas lomaviikko")
+            crowd_html = f'<section class="box" style="margin:12px 0"><p><b>Hiihtoloman ruuhkamittari (viikko {twk}):</b> Samalla viikolla lomailee arviolta <b>{pct} %</b> suomalaisista ({cnt} kuntaa) — {note} rinteissä ja matkailukohteissa.</p></section>'
         body = ((f'<p class="lng"><a href="{alt["sv"]}" hreflang="sv" lang="sv">På svenska</a></p>' if alt else "")
-                + topline(rec, today) + f'<h1>{rec["name"]}{sv}: koulujen lomat</h1>{lang_note(fi_note[rec["id"]], "fi")}{top}'
+                + topline(rec, today) + f'<h1>{rec["name"]}{sv}: koulujen lomat</h1>{lang_note(fi_note[rec["id"]], "fi")}{top}{crowd_html}'
                 f'<div class="btns"><a class="btn" href="/fi/{s}/lomat.ics">Lisää lomat kalenteriin</a>'
                 f'<a class="btn alt" href="/vertaa/?a={s}">Vertaa toiseen kuntaan</a>'
                 f'<button class="btn alt" id="kuva" type="button" hidden data-s="{s}" data-y="{y1}"><span>Tallenna kuvana</span></button>'
                 f'<button class="btn alt" id="tulosta" type="button" hidden><span>Tulosta</span></button></div>'
                 f'<script src="/kuva.js" defer></script>'
                 f'{facts(rec, "fi", stats, names, today=today)}{adult_table(rec)}{REPORT_FORM.format(id=rec["id"], back=f"/fi/{s}/")}{live(rec, "fi", y1) if rec["years"] else ""}')
-        tal = (rec["years"].get(y1) or {}).get("fields", {}).get("talvi")
         jl = (rec["years"].get(y1) or {}).get("fields", {}).get("joulu")
         own_y = G.own(rec["years"].get(y1))
         desc = ((f"{rec['name'].split(' - ')[0]}: joululoma alkaa {WD_LONG[d(jl['start']).weekday()]} {d(jl['start']).day}.{d(jl['start']).month}.{d(jl['start']).year}"

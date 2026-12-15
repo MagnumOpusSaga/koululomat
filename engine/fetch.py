@@ -54,7 +54,7 @@ def _aia_bundle(host: str):
         import socket, ssl
         import certifi
         from cryptography import x509
-        from cryptography.hazmat.primitives.serialization import Encoding
+        from cryptography.hazmat.primitives.serialization import Encoding, pkcs7
         from cryptography.x509.oid import AuthorityInformationAccessOID, ExtensionOID
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
@@ -71,12 +71,20 @@ def _aia_bundle(host: str):
             if not urls:
                 break
             raw = requests.get(urls[0], timeout=15, headers={"User-Agent": UA}).content
-            try:
-                cert = x509.load_der_x509_certificate(raw)
-            except ValueError:
-                cert = x509.load_pem_x509_certificate(raw)
-            pems.append(cert.public_bytes(Encoding.PEM).decode())
-            if cert.issuer == cert.subject:
+            certs = []
+            for loader in (lambda b: [x509.load_der_x509_certificate(b)],
+                           lambda b: [x509.load_pem_x509_certificate(b)],
+                           pkcs7.load_der_pkcs7_certificates, pkcs7.load_pem_pkcs7_certificates):
+                try:
+                    certs = loader(raw)
+                    break
+                except ValueError:
+                    continue
+            if not certs:
+                raise ValueError(f"tuntematon varmennemuoto {urls[0]} ({len(raw)} t, alku {raw[:12]!r})")
+            pems += [c.public_bytes(Encoding.PEM).decode() for c in certs]
+            cert = certs[0]
+            if len(certs) > 1 or cert.issuer == cert.subject:
                 break
         if pems:
             p = CACHE / f"ca_{host}.pem"

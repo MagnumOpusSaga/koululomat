@@ -40,6 +40,54 @@ def _robots_ok(url: str) -> bool:
     return rp.can_fetch("KoululomatBot", url)
 
 
+_ca_bundles: dict = {}
+
+
+def _aia_bundle(host: str):
+    """Palvelin, joka ei lähetä välivarmennetta (selain hakee sen itse, requests ei): haetaan myöntäjän
+    varmenne(et) varmenteen AIA-osoitteesta ja lisätään certifi-juuriin. Tarkistus pysyy päällä:
+    ketjun on yhä päädyttävä luotettuun juureen. -> CA-tiedoston polku tai None."""
+    if host in _ca_bundles:
+        return _ca_bundles[host]
+    path = None
+    try:
+        import socket, ssl
+        import certifi
+        from cryptography import x509
+        from cryptography.hazmat.primitives.serialization import Encoding
+        from cryptography.x509.oid import AuthorityInformationAccessOID, ExtensionOID
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE  # vain varmenteen lukemiseen, sisältöä ei haeta tällä yhteydellä
+        with socket.create_connection((host, 443), timeout=15) as s, ctx.wrap_socket(s, server_hostname=host) as t:
+            cert = x509.load_der_x509_certificate(t.getpeercert(binary_form=True))
+        pems = []
+        for _ in range(3):
+            try:
+                aia = cert.extensions.get_extension_for_oid(ExtensionOID.AUTHORITY_INFORMATION_ACCESS).value
+            except x509.ExtensionNotFound:
+                break
+            urls = [d.access_location.value for d in aia if d.access_method == AuthorityInformationAccessOID.CA_ISSUERS]
+            if not urls:
+                break
+            raw = requests.get(urls[0], timeout=15, headers={"User-Agent": UA}).content
+            try:
+                cert = x509.load_der_x509_certificate(raw)
+            except ValueError:
+                cert = x509.load_pem_x509_certificate(raw)
+            pems.append(cert.public_bytes(Encoding.PEM).decode())
+            if cert.issuer == cert.subject:
+                break
+        if pems:
+            p = CACHE / f"ca_{host}.pem"
+            p.write_text(Path(certifi.where()).read_text() + "\n" + "\n".join(pems))
+            path = str(p)
+    except Exception as e:  # noqa: BLE001
+        print(f"AIA-välivarmenne {host}: {type(e).__name__}: {e}"[:200], flush=True)
+    _ca_bundles[host] = path
+    return path
+
+
 def key(url: str) -> str:
     return hashlib.sha1(url.encode()).hexdigest()
 
@@ -64,17 +112,25 @@ def get(url: str, max_age_h: float = 24 * 7, timeout: int = 25) -> dict:
     wait = DELAY - (time.time() - _last.get(host, 0))
     if wait > 0:
         time.sleep(wait)
-    for attempt in range(2):  # hidas kuntapalvelin: yksi uusintayritys pidemmällä aikarajalla
+    verify = True
+    for attempt in range(3):  # hidas kuntapalvelin: uusintayritys pidemmällä aikarajalla
         try:
             r = _session.get(url, timeout=timeout if attempt == 0 else timeout * 2,
                              headers={"User-Agent": BROWSER_UA + " " + UA, "Accept-Language": "fi,sv;q=0.8,en;q=0.5"},
-                             stream=True, allow_redirects=True)
+                             stream=True, allow_redirects=True, verify=verify)
             data = r.raw.read(MAX_BYTES, decode_content=True)
             m.update(final_url=r.url, status=r.status_code, ctype=r.headers.get("content-type", ""), error=None)
             body_p.write_bytes(data)
             break
         except Exception as e:  # noqa: BLE001
             m["error"] = type(e).__name__ + ": " + str(e)[:200]
+            if "CERTIFICATE_VERIFY_FAILED" in str(e) and verify is True:
+                # puuttuva välivarmenne (esim. rovaniemi.fi, kotka.fi 14.12.2026) -> haetaan AIA:sta
+                bundle = _aia_bundle(urlparse(getattr(getattr(e, "request", None), "url", None) or url).hostname)
+                if bundle:
+                    verify = bundle
+                    continue
+                break
             if "Connect" not in m["error"] and "Timeout" not in m["error"]:
                 break
             time.sleep(4)

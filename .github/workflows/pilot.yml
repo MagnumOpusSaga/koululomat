@@ -11,7 +11,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-fin tesseract-ocr-swe
-      - run: pip install requests beautifulsoup4 lxml anthropic
+      - run: pip install requests beautifulsoup4 lxml anthropic cryptography certifi
       - uses: actions/cache@v4
         with:
           path: cache
